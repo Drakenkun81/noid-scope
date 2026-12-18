@@ -1,0 +1,34 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NOID Scope — Parano1d Developer Console</title>
+<style>body{margin:0;font-family:system-ui;background:#04120b;color:#d7ffe9}header{padding:28px}h1{margin:0;font-size:42px}h1 span{color:#35f2a0}.sub{color:#8fd8b8;max-width:760px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;padding:0 28px}.card{background:#082417;border:1px solid #145c3a;border-radius:14px;padding:16px}
+.big{font-size:28px;font-weight:700;color:#35f2a0}.lab{color:#8fd8b8;font-size:13px}section{padding:28px}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #145c3a;text-align:left}
+input,select,button{background:#082417;color:#d7ffe9;border:1px solid #35f2a0;border-radius:8px;padding:10px}button{cursor:pointer;background:#0d5c36}
+pre{background:#020a06;padding:16px;border-radius:12px;overflow:auto;color:#9ff5c8}a{color:#35f2a0}</style></head><body>
+<header><h1>NOID <span>Scope</span> ①</h1><p class="sub">Developer console for the Parano1d proof-native L1: live chain state, token risk checks and a Pruv contract generator — read-only, no keys ever leave your device. Powered by Noidium API.</p></header>
+<div class="grid" id="stats"><div class="card">Loading live chain…</div></div>
+<section><h2>Token risk checker</h2><p class="sub">Fake-token verdict, holder concentration and liquidity before you sign anything.</p>
+<div id="tokens">Loading tokens…</div></section>
+<section><h2>Pruv budget contract generator</h2>
+<label>Budget (NOID) <input id="amt" type="number" value="100"></label>
+<label>Period (blocks) <input id="per" type="number" value="1440"></label>
+<button onclick="gen()">Generate .pruv</button>
+<pre id="out">// your proof-native budget contract appears here</pre></section>
+<section><h2>Why Parano1d</h2><p class="sub">Post-quantum soundness from genesis, state validated in O(1), proof-native contracts (ABI 3: 16 instructions, 2 persistent registers). Docs: <a href="https://docs.parano1d.org">docs.parano1d.org</a> · Hackathon: <a href="https://hackathon.parano1d.org">hackathon.parano1d.org</a></p></section>
+<script>
+const API='https://api.noidium.com/v1';
+async function load(){
+ const o=await(await fetch(API+'/overview')).json();
+ const cards=[['Tip height',o.tip_height.toLocaleString()],['NOID price','$'+o.noid_usd.price_usd+' ('+o.noid_usd.change_24h_pct.toFixed(1)+'% 24h)'],['Wallets',o.wallets.toLocaleString()],['Tokens',o.tokens+' ('+o.graduated+' graduated)'],['NFTs',o.nfts.toLocaleString()],['Circulating',Number(o.noid_circulating).toLocaleString()+' NOID']];
+ document.getElementById('stats').innerHTML=cards.map(c=>`<div class="card"><div class="lab">${c[0]}</div><div class="big">${c[1]}</div></div>`).join('');
+ const t=await(await fetch(API+'/tokens?limit=10')).json();
+ document.getElementById('tokens').innerHTML='<table><tr><th>Token</th><th>Venue</th><th>Price (NOID)</th><th>24h</th><th>Liquidity</th><th>Holders</th><th>Top10 %</th><th>Risk</th></tr>'+
+  t.items.map(x=>`<tr><td><b>${x.symbol}</b> ${x.name}</td><td>${x.venue}</td><td>${x.price.toFixed(6)}</td><td>${x.chg_24h.toFixed(1)}%</td><td>${x.liquidity_noid.toLocaleString(undefined,{maximumFractionDigits:0})}</td><td>${x.holders}</td><td>${x.top10_pct.toFixed(1)}%</td><td>${x.fake?'⚠ FAKE':'✓ ok'}</td></tr>`).join('')+'</table>';
+}
+function gen(){
+ const amt=document.getElementById('amt').value, per=document.getElementById('per').value;
+ document.getElementById('out').textContent=
+`contract Budget {\n  param amount: u64 = ${amt*1000000}; // ${amt} NOID in microNOID\n  param period: u64 = ${per}; // blocks\n  state remaining: u64 = amount;\n  state calls: u64 = 0;\n  policy { /* explicit fields: see budget.pruv example */ }\n  call {\n    when !terminal {\n      require payout <= remaining;\n      remaining -= payout + fee;\n      calls += 1;\n    }\n  }\n}\n// Build: pruv build budget.pruv --params budget.params.json --out budget.json\n// Fund:  parano1d-cli contract fund budget.opening.json ${amt}`;
+}
+load(); setInterval(load,30000);
+</script></body></html>
